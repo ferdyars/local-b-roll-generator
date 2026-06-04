@@ -11,7 +11,7 @@ const state = {
   fileName: null,
   fileSource: 'file', // 'file' or 'youtube'
   selectedModel: null,
-  language: 'auto',
+  language: 'id',
   engine: 'whisper',
   mode: 'sentence',
   customRules: [],

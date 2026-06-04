@@ -274,6 +274,12 @@ pub async fn download_youtube_video(app: AppHandle, url: String) -> Result<Youtu
         "yt-dlp".to_string()
     };
 
+    // yt-dlp needs ffmpeg to merge DASH video+audio (YouTube no longer reliably
+    // serves a progressive single file due to the SABR streaming experiment).
+    let ffmpeg_loc = resolve_tool(&app, Tool::Ffmpeg)
+        .to_string_lossy()
+        .to_string();
+
     let app_data_dir = app
         .path()
         .app_data_dir()
@@ -332,11 +338,18 @@ pub async fn download_youtube_video(app: AppHandle, url: String) -> Result<Youtu
         let ytdlp = ytdlp.clone();
         let url = url.clone();
         let output_template = output_template.clone();
+        let ffmpeg_loc = ffmpeg_loc.clone();
         move || {
             Command::new(&ytdlp)
                 .args([
+                    // Prefer a progressive MP4 (no merge); otherwise take best
+                    // DASH video+audio and merge; finally any best single file.
                     "-f",
-                    "best[ext=mp4]/best", // prefer progressive MP4
+                    "best[ext=mp4]/bestvideo*+bestaudio/best",
+                    "--merge-output-format",
+                    "mp4",
+                    "--ffmpeg-location",
+                    &ffmpeg_loc,
                     "--no-warnings",
                     "--no-playlist",
                     "--print",
