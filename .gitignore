@@ -1,0 +1,16 @@
+# Rust / Tauri build output
+/src-tauri/target/
+
+# Python virtualenv used for bundling tools
+/.venv-tools/
+
+# Generated sidecar copies (regenerated from tools/ by scripts/setup_sidecars_*.sh)
+/src-tauri/resources/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+
+# Node (in case a JS toolchain is added later)
+node_modules/

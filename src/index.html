@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Subtitle Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/index.css" />
+</head>
+<body>
+  <!-- Titlebar -->
+  <header id="titlebar" data-tauri-drag-region>
+  </header>
+
+  <main id="app">
+    <!-- App Header Info -->
+    <section class="app-header">
+      <div class="app-header-left">
+        <span class="app-hero-icon" aria-hidden="true">🎬</span>
+        <div class="app-header-titles">
+          <h1 class="app-title-h1">Local Subtitle Generator</h1>
+          <div class="app-subtitle-row">
+            <span class="version-badge">v1.0.0</span>
+            <span class="app-subtitle-note">Untuk Speech-to-Text (bukan lirik)</span>
+            <span class="app-subtitle-note">• by palu-dev-house</span>
+          </div>
+        </div>
+      </div>
+      <div class="app-header-actions">
+        <button id="btn-open-help" class="btn btn-ghost btn-sm">
+          ❓ Cara Menggunakan
+        </button>
+      </div>
+    </section>
+
+    <!-- Setup Banner (shown when model not downloaded) -->
+    <section id="setup-banner" class="card glass hidden">
+      <div class="setup-content">
+        <div class="setup-icon">⚙️</div>
+        <h2>Selamat datang! Yuk mulai</h2>
+        <p>Unduh model Whisper terlebih dahulu untuk mulai membuat subtitle</p>
+        <button id="btn-open-models" class="btn btn-primary">
+          <span class="btn-icon">📦</span>
+          Kelola / Unduh Model
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Content Grid -->
+    <div id="main-grid">
+      <!-- Left Column: Input & Settings -->
+      <div class="column-left">
+        <!-- Input Source -->
+        <section id="input-section" class="card glass">
+          <!-- Tab Switcher -->
+          <div class="input-tabs">
+            <button id="tab-file" class="input-tab active" data-tab="file">
+              <span>📁</span> File Lokal
+            </button>
+            <button id="tab-youtube" class="input-tab" data-tab="youtube">
+              <span>▶️</span> YouTube
+            </button>
+          </div>
+
+          <!-- File Dropzone -->
+          <div id="input-file" class="input-panel">
+            <div id="dropzone" class="dropzone">
+              <div class="dropzone-content">
+                <div class="dropzone-icon">
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                </div>
+                <p class="dropzone-text">Tarik audio atau video ke sini</p>
+                <p class="dropzone-subtext">atau klik untuk memilih file</p>
+                <p class="dropzone-formats">MP3, WAV, FLAC, MP4, MKV, AVI, OGG, AAC</p>
+              </div>
+              <div class="dropzone-active-overlay">
+                <p>Lepaskan di sini! 🎯</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- YouTube URL Input -->
+          <div id="input-youtube" class="input-panel hidden">
+            <div class="youtube-input-container">
+              <div class="youtube-icon">▶️</div>
+              <p class="youtube-title">Tempel URL YouTube</p>
+              <p class="youtube-subtext">Audio akan diunduh dan ditranskrip secara lokal di komputer Anda</p>
+              <div class="youtube-url-row">
+                <input
+                  id="youtube-url"
+                  type="url"
+                  class="input-text"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  spellcheck="false"
+                />
+                <button id="btn-fetch-youtube" class="btn btn-primary btn-sm">
+                  Ambil
+                </button>
+              </div>
+              <div class="alert alert-warning" style="text-align: left; margin-top: 16px;">
+                <strong>🎵 Info Lagu:</strong> Untuk video musik/lagu, <b>prioritaskan</b> menekan tombol <i>Use YouTube Subtitles</i> (jika tersedia). Anda akan mendapatkan banyak kesalahan teks lirik jika memaksa AI Whisper Generate untuk menebak lirik lagu bertempo cepat (kebisingan instrumen mengganggu AI). AI ini dirancang optimal untuk suara orang berbicara jelas (seperti Podcast/Vlog/Tutorial).
+              </div>
+            </div>
+          </div>
+
+          <!-- File Info (shown after file selected / youtube fetched) -->
+          <div id="file-info" class="file-info hidden">
+            <div class="file-info-icon">🎵</div>
+            <div class="file-info-details">
+              <span id="file-name" class="file-name">-</span>
+              <span id="file-size" class="file-size">-</span>
+            </div>
+            <button id="btn-clear-file" class="btn btn-ghost btn-sm" title="Remove file">✕</button>
+          </div>
+
+          <!-- YouTube Assets (shown for YouTube source) -->
+          <div id="youtube-assets" class="youtube-assets hidden">
+            <button id="btn-download-video" class="btn btn-ghost btn-sm">
+              🎞️ Download Video (MP4)
+            </button>
+            <button id="btn-open-downloads" class="btn btn-ghost btn-sm">
+              📂 Open Downloads Folder
+            </button>
+          </div>
+        </section>
+
+        <!-- YouTube Subtitle Choice (shown when YT has existing subs) -->
+        <section id="yt-subs-choice" class="card glass hidden">
+          <h3 class="card-title">
+            <span class="card-title-icon">💬</span>
+            Subtitle YouTube Ditemukan!
+          </h3>
+          <p class="yt-subs-info">Video ini sudah memiliki subtitle. Pilih salah satu opsi:</p>
+          <div class="yt-subs-buttons">
+            <button id="btn-use-yt-subs" class="btn btn-primary btn-sm">
+              ✅ Pakai Subtitle YouTube
+            </button>
+            <button id="btn-use-whisper" class="btn btn-ghost btn-sm">
+              🔄 Buat ulang dengan Whisper
+            </button>
+          </div>
+          <p class="yt-subs-note">
+            <em>Catatan: Subtitle otomatis YouTube biasanya per kalimat. Gunakan Whisper untuk subtitle per kata.</em>
+          </p>
+        </section>
+
+        <!-- Settings -->
+        <section id="settings-section" class="card glass">
+          <h3 class="card-title">
+            <span class="card-title-icon">⚙️</span>
+            Pengaturan
+          </h3>
+          <div class="settings-grid">
+            <div class="setting-group">
+              <label for="select-model">Model</label>
+              <div style="display: flex; gap: 0.5rem; width: 100%;">
+                <select id="select-model" class="select" style="flex: 1;">
+                  <option value="">No model downloaded</option>
+                </select>
+                <button id="btn-manage-models" class="btn btn-primary btn-sm" title="Manage Models">📦</button>
+              </div>
+            </div>
+            <div class="setting-group">
+              <label for="select-engine">Mesin</label>
+              <select id="select-engine" class="select">
+                <option value="whisper">Standar (Whisper)</option>
+                <option value="fasterwhisper">Cepat (Faster-Whisper)</option>
+              </select>
+            </div>
+            <div class="setting-group">
+              <label for="select-language">Bahasa</label>
+              <select id="select-language" class="select">
+                <option value="auto">Deteksi Otomatis</option>
+                <option value="en">Inggris</option>
+                <option value="id">Indonesia</option>
+                <option value="zh">China</option>
+                <option value="ja">Jepang</option>
+                <option value="ko">Korea</option>
+                <option value="es">Spanyol</option>
+                <option value="fr">Perancis</option>
+                <option value="de">Jerman</option>
+                <option value="pt">Portugis</option>
+                <option value="ru">Rusia</option>
+                <option value="ar">Arab</option>
+                <option value="hi">Hindi</option>
+                <option value="it">Italia</option>
+                <option value="nl">Belanda</option>
+                <option value="pl">Polandia</option>
+                <option value="tr">Turki</option>
+                <option value="vi">Vietnam</option>
+                <option value="th">Thai</option>
+                <option value="ms">Melayu</option>
+              </select>
+            </div>
+            <div class="setting-group">
+              <label>Mode Subtitle</label>
+              <div class="toggle-group">
+                <button id="mode-sentence" class="toggle-btn active" data-mode="sentence">
+                  📝 Kalimat
+                </button>
+                <button id="mode-word" class="toggle-btn" data-mode="word">
+                  🔤 Kata
+                </button>
+                <button id="mode-custom" class="toggle-btn" data-mode="custom">
+                  ⚙️ Kustom
+                </button>
+              </div>
+            </div>
+            <div class="setting-group">
+              <label for="enable-alignment" style="display: flex; align-items: center; gap: 0.5rem;">
+                <input id="enable-alignment" type="checkbox" style="width: 14px; height: 14px; accent-color: #7c5cfc;" />
+                <span>Perbaiki timestamp (alignment)</span>
+              </label>
+            </div>
+            
+            <!-- Custom Rules Section (Hidden by default) -->
+            <div id="custom-rules-section" class="setting-group hidden" style="grid-column: 1 / -1; margin-top: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                <label>Aturan Waktu</label>
+                <button id="btn-add-rule" class="btn btn-ghost btn-sm">➕ Tambah Aturan</button>
+              </div>
+              <p style="font-size: 0.8rem; color: #a1a1aa; margin-bottom: 0.5rem;">
+                Jika ada aturan yang saling tumpang tindih, aturan paling akhir akan diprioritaskan. Waktu yang tidak kena aturan akan memakai mode Kalimat standar. Format waktu: HH:MM:SS
+              </p>
+              <div id="rules-container" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <!-- Dynamically populated rows -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Generate Button -->
+        <button id="btn-generate" class="btn btn-primary btn-lg btn-generate" disabled>
+          <span class="btn-icon">🚀</span>
+          <span class="btn-text">Buat Subtitle</span>
+        </button>
+      </div>
+
+      <!-- Right Column: Results -->
+      <div class="column-right">
+        <!-- Progress -->
+        <section id="progress-section" class="card glass hidden">
+          <h3 class="card-title">
+            <span class="card-title-icon">⏳</span>
+            Proses
+          </h3>
+          <div class="progress-container">
+            <div class="progress-bar">
+              <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="progress-info">
+              <span id="progress-stage" class="progress-stage">Preparing...</span>
+              <span id="progress-percent" class="progress-percent">0%</span>
+            </div>
+            <p id="progress-message" class="progress-message">-</p>
+          </div>
+        </section>
+
+        <!-- Subtitle Preview -->
+        <section id="preview-section" class="card glass hidden">
+          <div class="card-header preview-header">
+            <div class="preview-title-row">
+              <h3 class="card-title preview-title">
+                <span class="card-title-icon">📄</span>
+                Pratinjau Subtitle
+              </h3>
+              <span id="segment-count" class="badge">0 segments</span>
+            </div>
+            <div class="preview-toolbar">
+              <button id="btn-copy-transcript" class="btn btn-primary btn-sm preview-toolbar-btn">
+                📋 Copy Transcript
+              </button>
+              <button id="btn-toggle-timestamps" class="btn btn-ghost btn-sm preview-toolbar-btn">
+                ⏱️ Hide Timestamps
+              </button>
+            </div>
+          </div>
+          <div id="preview-list" class="preview-list">
+            <div class="preview-empty">
+              <p>Subtitle akan muncul di sini setelah proses selesai</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Export -->
+        <section id="export-section" class="card glass hidden">
+          <h3 class="card-title">
+            <span class="card-title-icon">💾</span>
+            Ekspor
+          </h3>
+          <div class="export-grid">
+            <button class="btn btn-export" data-format="srt">
+              <span class="export-icon">📋</span>
+              <span class="export-label">SRT</span>
+              <span class="export-desc">SubRip</span>
+            </button>
+            <button class="btn btn-export" data-format="vtt">
+              <span class="export-icon">🌐</span>
+              <span class="export-label">VTT</span>
+              <span class="export-desc">WebVTT</span>
+            </button>
+            <button class="btn btn-export" data-format="ass">
+              <span class="export-icon">🎨</span>
+              <span class="export-label">ASS</span>
+              <span class="export-desc">SubStation</span>
+            </button>
+            <button class="btn btn-export" data-format="txt">
+              <span class="export-icon">📝</span>
+              <span class="export-label">TXT</span>
+              <span class="export-desc">Plain Text</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Model Manager Modal -->
+  <div id="model-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content glass">
+      <div class="modal-header">
+        <h2>📦 Model Manager</h2>
+        <button id="btn-close-modal" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-description">
+          Download a Whisper model to enable subtitle generation. Smaller models are faster but less accurate.
+        </p>
+        <div id="model-list" class="model-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help / Info Modal -->
+  <div id="help-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content glass">
+      <div class="modal-header">
+        <h2>ℹ️ About & How to Use</h2>
+        <button id="btn-close-help" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-description">
+          <strong>Local Subtitle Generator</strong> dibuat untuk menghasilkan subtitle <strong>speech-to-text</strong>
+          secara lokal (tanpa upload audio ke server). Fokus utama adalah percakapan, podcast, tutorial, dan video berbicara —
+          <strong>bukan</strong> lirik lagu bernada cepat.
+        </p>
+        <h3 style="font-size: 13px; font-weight: 600; margin: 12px 0 6px;">Tujuan Aplikasi</h3>
+        <ul style="padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+          <li>Transkrip dan subtitle akurat untuk konten edukasi, podcast, dan vlog.</li>
+          <li>Mempercepat proses editing video (cut berdasarkan teks).</li>
+          <li>Menyiapkan file subtitle untuk platform seperti YouTube, VLC, dan editor video.</li>
+        </ul>
+
+        <h3 style="font-size: 13px; font-weight: 600; margin: 16px 0 6px;">Menggunakan subtitle di YouTube</h3>
+        <ol style="padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+          <li>Export ke <strong>SRT</strong> atau <strong>VTT</strong>.</li>
+          <li>Buka YouTube Studio → pilih video → menu <em>Subtitles</em>.</li>
+          <li>Pilih bahasa, lalu <strong>Upload file</strong> dan pilih file SRT/VTT.</li>
+          <li>Sesuaikan jika perlu, lalu simpan.</li>
+        </ol>
+
+        <h3 style="font-size: 13px; font-weight: 600; margin: 16px 0 6px;">Menggunakan subtitle di VLC</h3>
+        <ol style="padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+          <li>Pastikan nama file subtitle sama dengan nama video (mis. <code>video.mp4</code> dan <code>video.srt</code>) di folder yang sama.</li>
+          <li>Buka video di VLC → subtitle akan otomatis terbaca, atau gunakan menu <em>Subtitle → Add Subtitle File…</em>.</li>
+        </ol>
+
+        <h3 style="font-size: 13px; font-weight: 600; margin: 16px 0 6px;">Menggunakan subtitle di CapCut / editor lain</h3>
+        <ol style="padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+          <li>Export ke <strong>SRT</strong> atau <strong>TXT</strong> tergantung dukungan editor.</li>
+          <li>Di CapCut / editor lain:
+            <ul style="margin-top: 4px; padding-left: 16px;">
+              <li>Import video seperti biasa.</li>
+              <li>Cari menu <em>Import Subtitles</em> atau <em>Auto Caption → From File</em> (jika tersedia) dan pilih file SRT.</li>
+              <li>Jika editor tidak mendukung SRT, gunakan file TXT sebagai referensi manual saat membuat caption.</li>
+            </ul>
+          </li>
+        </ol>
+
+        <h3 style="font-size: 13px; font-weight: 600; margin: 16px 0 6px;">Tips hasil lebih akurat</h3>
+        <ul style="padding-left: 18px; font-size: 13px; color: var(--text-secondary); line-height: 1.6;">
+          <li>Gunakan rekaman dengan suara pembicara jelas dan musik latar tidak terlalu keras.</li>
+          <li>Untuk video YouTube, prioritaskan opsi <strong>Use YouTube Subtitles</strong> jika sudah tersedia.</li>
+          <li>Aktifkan opsi <strong>Improve timestamps (alignment)</strong> untuk presisi timing yang lebih baik.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="scripts/app.js" defer></script>
+</body>
+</html>

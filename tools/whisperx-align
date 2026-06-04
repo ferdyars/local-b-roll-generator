@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENVDIR="$ROOT_DIR/.venv-tools"
+
+AUDIO="$1"
+LANG="$2"
+
+source "$VENVDIR/bin/activate"
+
+# TODO: ganti stub ini dengan implementasi align WhisperX yang sebenarnya.
+# Untuk sekarang, script hanya meng-echo kembali JSON input supaya kontrak terpenuhi.
+python - "$AUDIO" "$LANG" << 'PYCODE'
+import sys, json
+
+data = json.load(sys.stdin)
+print(json.dumps(data, ensure_ascii=False))
+PYCODE

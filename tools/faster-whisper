@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENVDIR="$ROOT_DIR/.venv-tools"
+
+AUDIO="$1"
+LANG="$2"
+MODE="$3"        # "sentence" / "word"
+MODEL_DIR="$4"   # path model faster-whisper
+
+source "$VENVDIR/bin/activate"
+
+python - "$AUDIO" "$LANG" "$MODE" "$MODEL_DIR" << 'PYCODE'
+import sys, json
+from faster_whisper import WhisperModel
+
+audio_path, lang, mode, model_dir = sys.argv[1:5]
+
+model = WhisperModel(model_dir, device="cpu")
+
+segments, _ = model.transcribe(
+    audio_path,
+    language=None if lang == "auto" else lang,
+    beam_size=5,
+    word_timestamps=False,
+)
+
+out_segments = []
+idx = 1
+for seg in segments:
+    text = (seg.text or "").strip()
+    if not text:
+        continue
+    out_segments.append({
+        "index": idx,
+        "start_ms": int(seg.start * 1000),
+        "end_ms": int(seg.end * 1000),
+        "text": text,
+    })
+    idx += 1
+
+print(json.dumps({ "segments": out_segments }, ensure_ascii=False))
+PYCODE
