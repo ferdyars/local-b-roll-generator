@@ -13,6 +13,7 @@ fn main() {
             commands::models::list_models,
             commands::models::download_model,
             commands::models::delete_model,
+            commands::models::import_model,
             commands::models::get_app_data_dir,
             commands::export::export_subtitle,
             commands::youtube::download_youtube_audio,

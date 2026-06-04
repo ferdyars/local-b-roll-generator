@@ -85,6 +85,7 @@ function initDom() {
     modelModal: $('#model-modal'),
     btnOpenModels: $('#btn-open-models'),
     btnCloseModal: $('#btn-close-modal'),
+    btnImportModel: $('#btn-import-model'),
     modelList: $('#model-list'),
     // Help modal
     helpModal: $('#help-modal'),
@@ -165,6 +166,7 @@ async function loadModels() {
         dom.selectModel.appendChild(opt);
       });
       state.selectedModel = downloadedModels[0].name;
+      maybeSetIndonesianLanguage(state.selectedModel);
     }
 
     // Update modal model list
@@ -247,6 +249,38 @@ async function handleDeleteModel(modelName) {
     await loadModels();
   } catch (err) {
     console.error('Delete failed:', err);
+  }
+}
+
+async function handleImportModel() {
+  try {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: 'GGML Model', extensions: ['bin'] }],
+    });
+    if (!selected) return;
+    const filePath = typeof selected === 'string' ? selected : selected.path || selected;
+    const name = await invoke('import_model', { filePath });
+    await loadModels();
+    // Auto-select the freshly imported model.
+    if (dom.selectModel.querySelector(`option[value="${name}"]`)) {
+      dom.selectModel.value = name;
+      state.selectedModel = name;
+      maybeSetIndonesianLanguage(name);
+      updateGenerateButton();
+    }
+  } catch (err) {
+    console.error('Import model failed:', err);
+    alert('Import model gagal: ' + (typeof err === 'string' ? err : JSON.stringify(err)));
+  }
+}
+
+// Indonesian fine-tuned models are named like "medium-id"; default the language
+// to Indonesian when one is selected (user can still override).
+function maybeSetIndonesianLanguage(modelName) {
+  if (modelName && modelName.endsWith('-id')) {
+    state.language = 'id';
+    if (dom.selectLanguage) dom.selectLanguage.value = 'id';
   }
 }
 
@@ -598,8 +632,11 @@ function setupEventListeners() {
   // Settings
   dom.selectModel.addEventListener('change', (e) => {
     state.selectedModel = e.target.value;
+    maybeSetIndonesianLanguage(e.target.value);
     updateGenerateButton();
   });
+
+  dom.btnImportModel?.addEventListener('click', handleImportModel);
 
   dom.selectEngine?.addEventListener('change', (e) => {
     state.engine = e.target.value || 'whisper';

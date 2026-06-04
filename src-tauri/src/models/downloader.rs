@@ -24,11 +24,9 @@ pub fn get_models_dir(app_data_dir: &Path) -> PathBuf {
     dir
 }
 
-/// List all available models with download status
-pub fn list_available_models(app_data_dir: &Path) -> Vec<ModelInfo> {
-    let models_dir = get_models_dir(app_data_dir);
-
-    let models = vec![
+/// The built-in models downloadable from the ggerganov/whisper.cpp repo.
+fn known_models() -> Vec<(&'static str, &'static str, u64)> {
+    vec![
         ("tiny", "ggml-tiny.bin", 75),
         ("tiny.en", "ggml-tiny.en.bin", 75),
         ("base", "ggml-base.bin", 142),
@@ -39,20 +37,113 @@ pub fn list_available_models(app_data_dir: &Path) -> Vec<ModelInfo> {
         ("medium.en", "ggml-medium.en.bin", 1500),
         ("large-v3", "ggml-large-v3.bin", 3000),
         ("large-v3-turbo", "ggml-large-v3-turbo.bin", 1600),
-    ];
+    ]
+}
 
-    models
-        .into_iter()
-        .map(|(name, filename, size_mb)| {
-            let downloaded = models_dir.join(filename).exists();
-            ModelInfo {
+/// Combine the built-in model list with any extra `ggml-*.bin` files present on
+/// disk (e.g. an imported, converted Indonesian model). Pure function so it can
+/// be unit-tested. `present` is `(filename, size_mb)` for each ggml file found.
+pub fn build_model_list(known: &[(&str, &str, u64)], present: &[(String, u64)]) -> Vec<ModelInfo> {
+    let mut out = Vec::new();
+    for (name, filename, size_mb) in known {
+        let downloaded = present.iter().any(|(f, _)| f == filename);
+        out.push(ModelInfo {
+            name: name.to_string(),
+            filename: filename.to_string(),
+            size_mb: *size_mb,
+            downloaded,
+        });
+    }
+
+    let known_files: Vec<&str> = known.iter().map(|(_, f, _)| *f).collect();
+    for (filename, size_mb) in present {
+        if known_files.contains(&filename.as_str()) {
+            continue;
+        }
+        if let Some(name) = filename
+            .strip_prefix("ggml-")
+            .and_then(|s| s.strip_suffix(".bin"))
+        {
+            out.push(ModelInfo {
                 name: name.to_string(),
-                filename: filename.to_string(),
-                size_mb,
-                downloaded,
+                filename: filename.clone(),
+                size_mb: *size_mb,
+                downloaded: true,
+            });
+        }
+    }
+    out
+}
+
+/// List all available models (built-in + imported) with download status.
+pub fn list_available_models(app_data_dir: &Path) -> Vec<ModelInfo> {
+    let models_dir = get_models_dir(app_data_dir);
+
+    let present: Vec<(String, u64)> = std::fs::read_dir(&models_dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if fname.starts_with("ggml-") && fname.ends_with(".bin") {
+                let size_mb = entry
+                    .metadata()
+                    .ok()
+                    .map(|m| m.len() / (1024 * 1024))
+                    .unwrap_or(0);
+                Some((fname, size_mb))
+            } else {
+                None
             }
         })
-        .collect()
+        .collect();
+
+    build_model_list(&known_models(), &present)
+}
+
+/// Derive the destination filename for an imported model file. Ensures the
+/// `ggml-<name>.bin` convention so `get_model_path` resolves it. Pure.
+pub fn derive_imported_filename(source_path: &str) -> String {
+    let stem = Path::new(source_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("model");
+    let stem = stem.strip_prefix("ggml-").unwrap_or(stem);
+    let sanitized: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let sanitized = if sanitized.is_empty() {
+        "model".to_string()
+    } else {
+        sanitized
+    };
+    format!("ggml-{}.bin", sanitized)
+}
+
+/// Import (copy) an external GGML model file into the models directory.
+/// Returns the model name usable for transcription.
+pub fn import_model(app_data_dir: &Path, source_path: &str) -> Result<String, String> {
+    if !Path::new(source_path).exists() {
+        return Err(format!("File not found: {source_path}"));
+    }
+    let filename = derive_imported_filename(source_path);
+    let models_dir = get_models_dir(app_data_dir);
+    let dest = models_dir.join(&filename);
+    std::fs::copy(source_path, &dest).map_err(|e| format!("Failed to import model: {e}"))?;
+    let name = filename
+        .strip_prefix("ggml-")
+        .and_then(|s| s.strip_suffix(".bin"))
+        .unwrap_or("model")
+        .to_string();
+    Ok(name)
 }
 
 /// Get the path to a downloaded model
@@ -181,5 +272,64 @@ pub fn delete_model(app_data_dir: &Path, model_name: &str) -> Result<String, Str
         Ok(format!("Model {} deleted", model_name))
     } else {
         Err(format!("Model {} not found", model_name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_model_marked_downloaded_when_present() {
+        let known = vec![("base", "ggml-base.bin", 142u64)];
+        let present = vec![("ggml-base.bin".to_string(), 140u64)];
+        let list = build_model_list(&known, &present);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "base");
+        assert!(list[0].downloaded);
+        // built-in size is preserved, not the on-disk size
+        assert_eq!(list[0].size_mb, 142);
+    }
+
+    #[test]
+    fn known_model_not_downloaded_when_absent() {
+        let known = vec![("base", "ggml-base.bin", 142u64)];
+        let list = build_model_list(&known, &[]);
+        assert!(!list[0].downloaded);
+    }
+
+    #[test]
+    fn imported_model_is_appended_with_disk_size() {
+        let known = vec![("base", "ggml-base.bin", 142u64)];
+        let present = vec![
+            ("ggml-base.bin".to_string(), 142u64),
+            ("ggml-medium-id.bin".to_string(), 1480u64),
+        ];
+        let list = build_model_list(&known, &present);
+        let imported = list.iter().find(|m| m.name == "medium-id").unwrap();
+        assert!(imported.downloaded);
+        assert_eq!(imported.filename, "ggml-medium-id.bin");
+        assert_eq!(imported.size_mb, 1480);
+    }
+
+    #[test]
+    fn non_ggml_files_are_ignored_as_custom() {
+        let known: Vec<(&str, &str, u64)> = vec![];
+        let present = vec![("notes.txt".to_string(), 1u64)];
+        assert!(build_model_list(&known, &present).is_empty());
+    }
+
+    #[test]
+    fn derive_filename_keeps_ggml_named_input() {
+        assert_eq!(
+            derive_imported_filename("/x/converted/ggml-medium-id.bin"),
+            "ggml-medium-id.bin"
+        );
+    }
+
+    #[test]
+    fn derive_filename_adds_prefix_and_sanitizes() {
+        assert_eq!(derive_imported_filename("/x/my model.bin"), "ggml-my-model.bin");
+        assert_eq!(derive_imported_filename("plain.bin"), "ggml-plain.bin");
     }
 }
