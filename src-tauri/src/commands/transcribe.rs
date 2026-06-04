@@ -7,6 +7,7 @@ use tokio::sync::Mutex;
 
 use crate::audio::decoder;
 use crate::models::downloader;
+use crate::runtime_tools::{resolve_tool, Tool};
 use crate::whisper::engine::{self, Segment, TranscriptionMode};
 
 /// Shared state for cancellation
@@ -93,10 +94,12 @@ pub async fn start_transcription(
     );
 
     let file_path = request.file_path.clone();
-    let samples = tokio::task::spawn_blocking(move || decoder::decode_audio_to_pcm(&file_path))
-        .await
-        .map_err(|e| format!("Task error: {}", e))?
-        .map_err(|e| format!("Audio decode error: {}", e))?;
+    let ffmpeg_path = resolve_tool(&app, Tool::Ffmpeg);
+    let samples =
+        tokio::task::spawn_blocking(move || decoder::decode_audio_to_pcm(&file_path, &ffmpeg_path))
+            .await
+            .map_err(|e| format!("Task error: {}", e))?
+            .map_err(|e| format!("Audio decode error: {}", e))?;
 
     let _ = app.emit(
         "transcription-progress",
