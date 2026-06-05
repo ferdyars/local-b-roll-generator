@@ -281,9 +281,14 @@ pub async fn download_youtube_video(app: AppHandle, url: String) -> Result<Youtu
 
     // yt-dlp needs ffmpeg to merge DASH video+audio (YouTube no longer reliably
     // serves a progressive single file due to the SABR streaming experiment).
-    let ffmpeg_loc = resolve_tool(&app, Tool::Ffmpeg)
-        .to_string_lossy()
-        .to_string();
+    // Point yt-dlp at the bundled ffmpeg if present; otherwise omit the flag so
+    // yt-dlp finds ffmpeg on PATH.
+    let ff = resolve_tool(&app, Tool::Ffmpeg);
+    let ffmpeg_loc = if ff.exists() {
+        Some(ff.to_string_lossy().to_string())
+    } else {
+        None
+    };
 
     let app_data_dir = app
         .path()
@@ -345,25 +350,28 @@ pub async fn download_youtube_video(app: AppHandle, url: String) -> Result<Youtu
         let output_template = output_template.clone();
         let ffmpeg_loc = ffmpeg_loc.clone();
         move || {
-            Command::new(&ytdlp)
-                .args([
-                    // Prefer a progressive MP4 (no merge); otherwise take best
-                    // DASH video+audio and merge; finally any best single file.
-                    "-f",
-                    "best[ext=mp4]/bestvideo*+bestaudio/best",
-                    "--merge-output-format",
-                    "mp4",
-                    "--ffmpeg-location",
-                    &ffmpeg_loc,
-                    "--no-warnings",
-                    "--no-playlist",
-                    "--print",
-                    "after_move:filepath",
-                    "-o",
-                    &output_template,
-                    &url,
-                ])
-                .output()
+            // Prefer a progressive MP4 (no merge); otherwise take best DASH
+            // video+audio and merge; finally any best single file.
+            let mut args: Vec<String> = vec![
+                "-f".into(),
+                "best[ext=mp4]/bestvideo*+bestaudio/best".into(),
+                "--merge-output-format".into(),
+                "mp4".into(),
+            ];
+            if let Some(loc) = &ffmpeg_loc {
+                args.push("--ffmpeg-location".into());
+                args.push(loc.clone());
+            }
+            args.extend([
+                "--no-warnings".into(),
+                "--no-playlist".into(),
+                "--print".into(),
+                "after_move:filepath".into(),
+                "-o".into(),
+                output_template.clone(),
+                url.clone(),
+            ]);
+            Command::new(&ytdlp).args(&args).output()
         }
     })
     .await

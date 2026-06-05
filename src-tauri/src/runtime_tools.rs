@@ -1,11 +1,34 @@
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+#[derive(Clone, Copy)]
 pub enum Tool {
     YtDlp,
     Ffmpeg,
     FasterWhisper,
     WhisperxAlign,
+}
+
+/// The system binary name for a tool, used as a PATH fallback when the bundled
+/// sidecar isn't present (e.g. during `cargo run` in dev).
+fn system_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::YtDlp => "yt-dlp",
+        Tool::Ffmpeg => "ffmpeg",
+        Tool::FasterWhisper => "faster-whisper",
+        Tool::WhisperxAlign => "whisperx-align",
+    }
+}
+
+/// Resolve a tool to a runnable command: the bundled sidecar if it exists on
+/// disk, otherwise the bare system binary name (resolved via PATH by Command).
+pub fn resolve_tool_cmd(app: &AppHandle, tool: Tool) -> PathBuf {
+    let bundled = resolve_tool(app, tool);
+    if bundled.exists() {
+        bundled
+    } else {
+        PathBuf::from(system_name(tool))
+    }
 }
 
 pub fn resolve_tool(app: &AppHandle, tool: Tool) -> PathBuf {
