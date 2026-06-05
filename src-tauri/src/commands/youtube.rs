@@ -161,8 +161,13 @@ pub async fn download_youtube_audio(
         move || {
             Command::new(&ytdlp)
                 .args([
-                    // Prefer Opus in webm, then m4a/aac, then whatever bestaudio is available.
-                    "-f", "bestaudio[ext=webm][acodec=opus]/bestaudio[ext=m4a]/bestaudio",
+                    // Prefer Opus in webm, then m4a/aac, then any audio-only; finally
+                    // fall back to a progressive format (e.g. 360p mp4) and let ffmpeg
+                    // extract the audio. The /best fallback matters because YouTube's
+                    // SABR experiment can strip audio-only streams while leaving a
+                    // progressive format that still contains audio.
+                    "-f",
+                    "bestaudio[ext=webm][acodec=opus]/bestaudio[ext=m4a]/bestaudio/best",
                     "--no-warnings",
                     "--no-playlist",
                     "--print", "after_move:filepath", // print final path
